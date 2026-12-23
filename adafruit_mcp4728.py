@@ -125,6 +125,7 @@ class MCP4728:
     """
 
     def __init__(self, i2c_bus: I2C, address: int = MCP4728_DEFAULT_ADDRESS) -> None:
+        self._i2c_bus = i2c_bus
         self.i2c_device = i2c_device.I2CDevice(i2c_bus, address)
 
         raw_registers = self._read_registers()
@@ -243,29 +244,31 @@ class MCP4728:
             yield big_list[i : i + chunk_size]
 
     def _general_call(self, byte_command: int) -> None:
-        buffer_list = [_MCP4728_GENERAL_CALL_ADDRESS]
-        buffer_list += [byte_command]
-
-        buf = bytearray(buffer_list)
-
-        with self.i2c_device as i2c:
-            i2c.write(buf)
+        # General calls go to the reserved bus address, not to the DAC's own address
+        with self.i2c_device:  # locks the bus
+            self._i2c_bus.writeto(_MCP4728_GENERAL_CALL_ADDRESS, bytes([byte_command]))
 
     def reset(self) -> None:
         """Internal Reset similar to a Power-on Reset (POR).
         The contents of the EEPROM are loaded into each DAC input
-        and output registers immediately"""
+        and output registers immediately.
+
+        This is an I2C general call, so it is sent to every device on the bus."""
 
         self._general_call(_MCP4728_GENERAL_CALL_RESET_COMMAND)
 
     def wakeup(self) -> None:
         """Reset the Power-Down bits (PD1, PD0 = 0,0) and
-        Resumes Normal Operation mode"""
+        Resumes Normal Operation mode.
+
+        This is an I2C general call, so it is sent to every device on the bus."""
 
         self._general_call(_MCP4728_GENERAL_CALL_WAKEUP_COMMAND)
 
     def soft_update(self) -> None:
-        """Updates all DAC analog outputs (VOUT) at the same time."""
+        """Updates all DAC analog outputs (VOUT) at the same time.
+
+        This is an I2C general call, so it is sent to every device on the bus."""
 
         self._general_call(_MCP4728_GENERAL_CALL_SOFTWARE_UPDATE_COMMAND)
 
