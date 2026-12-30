@@ -136,8 +136,8 @@ class MCP4728:
 
     @staticmethod
     def _get_flags(high_byte: int) -> Tuple[int, int, int]:
-        vref = (high_byte & 1 << 7) > 0
-        gain = (high_byte & 1 << 4) > 0
+        vref = (high_byte >> 7) & 1
+        gain = 1 + ((high_byte >> 4) & 1)
         power_state = (high_byte & 0b011 << 5) >> 5
         return (vref, gain, power_state)
 
@@ -203,10 +203,10 @@ class MCP4728:
         """Syncs the driver's gain state with the DAC"""
 
         sync_setter_command = 0b11000000
-        sync_setter_command |= self.channel_a.gain << 3
-        sync_setter_command |= self.channel_b.gain << 2
-        sync_setter_command |= self.channel_c.gain << 1
-        sync_setter_command |= self.channel_d.gain
+        sync_setter_command |= (self.channel_a.gain - 1) << 3
+        sync_setter_command |= (self.channel_b.gain - 1) << 2
+        sync_setter_command |= (self.channel_c.gain - 1) << 1
+        sync_setter_command |= self.channel_d.gain - 1
 
         buf = bytearray(1)
         pack_into(">B", buf, 0, sync_setter_command)
@@ -232,7 +232,7 @@ class MCP4728:
         pack_into(">H", buf, 0, channel.raw_value)
 
         buf[0] |= channel.vref << 7
-        buf[0] |= channel.gain << 4
+        buf[0] |= (channel.gain - 1) << 4
 
         return buf
 
@@ -353,7 +353,7 @@ class Channel:
     def gain(self, value: Literal[1, 2]) -> None:
         if value not in {1, 2}:
             raise AttributeError("`gain` must be 1 or 2")
-        self._gain = value - 1
+        self._gain = value
         self._dac.sync_gains()
 
     @property
